@@ -109,7 +109,7 @@ class StatusDialog(tk.Toplevel):
         try:
             status = self.gpu_client().poll()
         except Exception as exc:
-            self.after(0, lambda: self._render_message(f"GPU \u67e5\u8be2\u5931\u8d25\uff1a{exc}"))
+            self.after(0, self._render_message, f"GPU \u67e5\u8be2\u5931\u8d25\uff1a{exc}")
             return
         self.after(0, lambda: self._render_status(status))
 

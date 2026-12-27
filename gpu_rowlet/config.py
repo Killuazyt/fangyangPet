@@ -71,12 +71,23 @@ class AppConfig:
 def load_config(path: str | Path = DEFAULT_CONFIG_PATH) -> AppConfig:
     config_path = Path(path).resolve()
     if not config_path.exists():
-        save_config(default_config(config_path.parent), config_path)
+        return default_config(config_path.parent)
 
-    raw = json.loads(config_path.read_text(encoding="utf-8"))
+    raw = json.loads(config_path.read_text(encoding="utf-8-sig"))
     _reject_secret_fields(raw)
+    if isinstance(raw, dict) and "servers" in raw:
+        # Keep the original single-server CLI usable with a migrated config.
+        servers = raw["servers"]
+        if not isinstance(servers, list) or not all(isinstance(s, dict) for s in servers):
+            raise ValueError("servers 必须是服务器列表。")
+        raw = next((s for s in servers if s.get("enabled", True) is True), {})
+    return config_from_dict(raw, config_path.parent)
 
-    base_dir = config_path.parent
+
+def config_from_dict(raw: dict[str, Any], base_dir: Path) -> AppConfig:
+    if not isinstance(raw, dict):
+        raise ValueError("服务器配置必须为 JSON 对象。")
+    _reject_secret_fields(raw)
     auth_method = str(raw.get("auth_method", "key")).lower()
     if auth_method not in {"key", "password"}:
         raise ValueError("auth_method must be 'key' or 'password'.")
@@ -90,9 +101,12 @@ def load_config(path: str | Path = DEFAULT_CONFIG_PATH) -> AppConfig:
 
     spritesheet = raw.get("spritesheet_path", default_spritesheet_path(base_dir))
     identity_file = str(raw.get("identity_file", "")).strip()
+    port = int(raw.get("port", 22))
+    if not 1 <= port <= 65535:
+        raise ValueError("SSH 端口应在 1 到 65535 之间。")
     return AppConfig(
         host=str(raw.get("host", "")).strip(),
-        port=int(raw.get("port", 22)),
+        port=port,
         username=str(raw.get("username", "")).strip(),
         auth_method=auth_method,
         identity_file=_expand_path(identity_file, base_dir) if identity_file else None,
@@ -137,14 +151,23 @@ def default_spritesheet_path(base_dir: Path = PROJECT_ROOT) -> Path:
 
 def save_config(config: AppConfig, path: str | Path = DEFAULT_CONFIG_PATH) -> None:
     config_path = Path(path).resolve()
+    if config_path.exists():
+        current = json.loads(config_path.read_text(encoding="utf-8-sig"))
+        if isinstance(current, dict) and "servers" in current:
+            raise ValueError("请通过多服务器设置保存，避免覆盖其他服务器。")
     config_path.parent.mkdir(parents=True, exist_ok=True)
-    raw = {
+    raw = config_to_dict(config, config_path.parent)
+    config_path.write_text(json.dumps(raw, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def config_to_dict(config: AppConfig, base_dir: Path) -> dict[str, Any]:
+    return {
         "host": config.host,
         "port": config.port,
         "username": config.username,
         "auth_method": config.auth_method,
         "identity_file": str(config.identity_file) if config.identity_file else "",
-        "spritesheet_path": _path_for_json(config.spritesheet_path, config_path.parent),
+        "spritesheet_path": _path_for_json(config.spritesheet_path, base_dir),
         "poll_interval_seconds": config.poll_interval_seconds,
         "ssh_connect_timeout_seconds": config.ssh_connect_timeout_seconds,
         "idle_util_threshold": config.idle_util_threshold,
@@ -157,7 +180,6 @@ def save_config(config: AppConfig, path: str | Path = DEFAULT_CONFIG_PATH) -> No
         "window_scale": config.window_scale,
         "credential_service": config.credential_service,
     }
-    config_path.write_text(json.dumps(raw, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def _expand_path(value: str, base_dir: Path) -> Path:

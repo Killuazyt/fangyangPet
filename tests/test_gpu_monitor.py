@@ -30,15 +30,16 @@ from gpu_rowlet.gpu import (
 from gpu_rowlet.ssh_client import REMOTE_GPU_SCRIPT, build_remote_shell_command, build_ssh_command
 
 
+SPRITESHEET = Path(__file__).resolve().parents[1] / "spritesheet.webp"
+
+
 class GpuParsingTests(unittest.TestCase):
     def test_rowlet_spritesheet_geometry(self) -> None:
-        spritesheet = Path(__file__).resolve().parents[2] / "rowlet" / "spritesheet.webp"
-        with Image.open(spritesheet) as image:
+        with Image.open(SPRITESHEET) as image:
             self.assertEqual(image.size, (CELL_WIDTH * COLS, CELL_HEIGHT * 9))
 
     def test_extract_state_images_skips_blank_slots(self) -> None:
-        spritesheet = Path(__file__).resolve().parents[2] / "rowlet" / "spritesheet.webp"
-        with Image.open(spritesheet) as image:
+        with Image.open(SPRITESHEET) as image:
             frames = extract_state_images(image, 0.5)
 
         self.assertEqual(len(frames["idle"]), 6)
@@ -46,8 +47,7 @@ class GpuParsingTests(unittest.TestCase):
         self.assertEqual(frames["idle"][0].size, (96, 104))
 
     def test_extracted_frames_use_binary_alpha(self) -> None:
-        spritesheet = Path(__file__).resolve().parents[2] / "rowlet" / "spritesheet.webp"
-        with Image.open(spritesheet) as image:
+        with Image.open(SPRITESHEET) as image:
             frame = extract_state_images(image, 0.5)["idle"][0]
 
         histogram = frame.getchannel("A").histogram()
@@ -55,8 +55,7 @@ class GpuParsingTests(unittest.TestCase):
         self.assertLessEqual(nonzero_alpha_values, {0, 255})
 
     def test_sleep_bubble_overlay_changes_idle_frame(self) -> None:
-        spritesheet = Path(__file__).resolve().parents[2] / "rowlet" / "spritesheet.webp"
-        with Image.open(spritesheet) as image:
+        with Image.open(SPRITESHEET) as image:
             frame = extract_state_images(image, 0.5)["idle"][0]
 
         sleep_frame = add_sleep_effect(frame, 0, 0.5)
